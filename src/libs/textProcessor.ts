@@ -262,7 +262,7 @@ export const txtToHtml = (
           )}</p>`;
         }
         lastTitleIndex = htmlParts.length;
-        htmlParts.push(`<h1>${cleanedItem}</h1>`); // Push to array
+        htmlParts.push(`<h1>${item}</h1>`); // Push to array
         hasContentSinceTitle = false;
       } else {
         if (item.trim() === "") {
