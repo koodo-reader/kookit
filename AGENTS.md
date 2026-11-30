@@ -5,6 +5,7 @@ yarn dev          # 开发模式，Rollup 监听文件变化
 yarn build        # 生产构建（同时输出桌面版和移动版）
 yarn clean        # 清理 build/dist/docs 目录
 yarn test:umd     # UMD 解析器单测（esbuild 打包 + node --test）
+yarn samples:umd  # 生成 UMD 样张到 test/fixtures/umd/（comic.umd / text.umd，已 gitignore）
 ```
 
 **构建输出目标**（在 `rollup.config.js` 中硬编码为本地路径）：
@@ -14,6 +15,7 @@ yarn test:umd     # UMD 解析器单测（esbuild 打包 + node --test）
 - 移动版 ES 模块 → `D:\Project\koodo-reader-expo\assets\lib\kookit-mobile.min.js`
 
 无 CI/CD；单测用 `node:test`，脚本见 `package.json` 的 `test:*`（`test:umd` 会先用 esbuild 打包）。
+UMD 样张是二进制产物，不入库：`test/make-umd-samples.ts` 是唯一来源，需要时跑 `yarn samples:umd` 重新生成。
 
 ## 重要规则
 
