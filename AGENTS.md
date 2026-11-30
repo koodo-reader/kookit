@@ -44,7 +44,7 @@ GeneralRender (src/renders/GeneralRender.ts)  ← 1400+ 行基类
 
 ### PDF/漫画页面结构（关键）
 
-PDF 与漫画（CBZ/CBT/CBR/CB7）共用同一套多 iframe 分页结构：`outerDoc`（外层 WebView 文档）的 `body` 设置了 `column-width`，每列对应一个页面。漫画的 DOM/事件 id 也沿用 `pdf-container-N` / `pdf-iframe-N` 前缀以复用 pdfUtil 中的工具函数：
+PDF 与漫画（CBZ/CBT/CBR/CB7）共用同一套多 iframe 分页结构：`outerDoc`（外层 WebView 文档）的 `body` 设置了 `column-width`，每列对应一个页面。漫画的 DOM/事件 id 也沿用 `pdf-container-N` / `pdf-iframe-N` 前缀以复用 pdfUtil 中的工具函数。图片/漫画型 UMD 导入时把 `layout` 写成 `pre-paginated`，阅读时由 `FixedLayoutRender` 加入同一结构（一图一页）；文字 UMD 走可重排管线。
 
 ```
 outerDoc.body (CSS columns, overflow-x: hidden)

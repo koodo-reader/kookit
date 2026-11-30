@@ -1474,7 +1474,8 @@ class GeneralRender extends EventEmitter {
   async getChapterPageMap(): Promise<Record<string, number>> {
     if (this.chapterPageMapCache) return this.chapterPageMapCache;
     // 分页格式每一页都是独立的章节文件，直接使用 getPages() 的结果
-    if (isPaginatedFormat(this.format)) return {};
+    // （固定版式的 EPUB/MOBI/UMD 通过 ComicRender 把 isPaginated 置为 true）
+    if (this.isPaginated) return {};
     if (!this.chapterPageMapPromise) {
       this.chapterPageMapPromise = this.computeChapterPageMap().then(
         (pageMap) => {

@@ -105,7 +105,9 @@ class BookHelper {
     } else if (format === "FB2") {
       rendition = new Kookit.Fb2Render(result, config);
     } else if (format === "UMD") {
-      rendition = new Kookit.UmdRender(result, config);
+      rendition = isFixedLayout
+        ? new Kookit.FixedLayoutRender(result, config)
+        : new Kookit.UmdRender(result, config);
     } else if (format === "CHM") {
       rendition = new Kookit.ChmRender(result, config);
     } else if (format === "DOCX") {

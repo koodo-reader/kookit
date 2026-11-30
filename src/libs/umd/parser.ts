@@ -77,6 +77,8 @@ export type UmdErrorCode =
 export interface UmdImageRaw {
   bytes: Uint8Array;
   mime: string;
+  width?: number;
+  height?: number;
 }
 
 export interface UmdChapterRaw {
@@ -203,6 +205,116 @@ const detectImageMime = (bytes: Uint8Array): string => {
   return "";
 };
 
+const readUint16BE = (bytes: Uint8Array, offset: number): number =>
+  (bytes[offset] << 8) | bytes[offset + 1];
+
+const readUint32BE = (bytes: Uint8Array, offset: number): number =>
+  ((bytes[offset] << 24) |
+    (bytes[offset + 1] << 16) |
+    (bytes[offset + 2] << 8) |
+    bytes[offset + 3]) >>>
+  0;
+
+const readJpegSize = (
+  bytes: Uint8Array
+): { width: number; height: number } | null => {
+  let offset = 2;
+  while (offset + 9 <= bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    const marker = bytes[offset + 1];
+    // 填空/重启标记没有长度字段
+    if (
+      marker === 0x01 ||
+      marker === 0xd8 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
+      offset += 2;
+      continue;
+    }
+    const segmentLength = readUint16BE(bytes, offset + 2);
+    if (segmentLength < 2) return null;
+    // SOF0..SOF15（排除 DHT/JPG/DAC）后面紧跟高度与宽度
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc
+    ) {
+      const height = readUint16BE(bytes, offset + 5);
+      const width = readUint16BE(bytes, offset + 7);
+      return width && height ? { width, height } : null;
+    }
+    offset += 2 + segmentLength;
+  }
+  return null;
+};
+
+/** 从图片文件头读取像素尺寸（不解码整张图），用于固定版式页面的宽高比 */
+export const readImageSize = (
+  bytes: Uint8Array
+): { width: number; height: number } | null => {
+  const mime = detectImageMime(bytes);
+  try {
+    if (mime === "image/png" && bytes.length >= 24) {
+      if (bytes[12] !== 0x49 || bytes[13] !== 0x48) return null; // IHDR
+      const width = readUint32BE(bytes, 16);
+      const height = readUint32BE(bytes, 20);
+      return width && height ? { width, height } : null;
+    }
+    if (mime === "image/jpeg") {
+      return readJpegSize(bytes);
+    }
+    if (mime === "image/gif" && bytes.length >= 10) {
+      const width = bytes[6] | (bytes[7] << 8);
+      const height = bytes[8] | (bytes[9] << 8);
+      return width && height ? { width, height } : null;
+    }
+    if (mime === "image/bmp" && bytes.length >= 26) {
+      const width = readUint32(bytes, 18);
+      const height = Math.abs(readUint32(bytes, 22));
+      return width && height ? { width, height } : null;
+    }
+    if (mime === "image/webp" && bytes.length >= 30) {
+      // RIFF....WEBP + 子块类型
+      if (bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38) {
+        if (bytes[15] === 0x58) {
+          // VP8X
+          const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+          const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+          return width && height ? { width, height } : null;
+        }
+        if (bytes[15] === 0x4c) {
+          // VP8L
+          const bits =
+            (bytes[21] |
+              (bytes[22] << 8) |
+              (bytes[23] << 16) |
+              (bytes[24] << 24)) >>>
+            0;
+          const width = (bits & 0x3fff) + 1;
+          const height = ((bits >> 14) & 0x3fff) + 1;
+          return width && height ? { width, height } : null;
+        }
+        if (bytes[15] === 0x20) {
+          // VP8（有损）
+          if (bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+            const width = (bytes[26] | (bytes[27] << 8)) & 0x3fff;
+            const height = (bytes[28] | (bytes[29] << 8)) & 0x3fff;
+            return width && height ? { width, height } : null;
+          }
+        }
+      }
+    }
+  } catch (error) {
+    return null;
+  }
+  return null;
+};
+
 const scanRecords = (bytes: Uint8Array) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const funcRecords: UmdFuncRecord[] = [];
@@ -292,6 +404,11 @@ const normalizeText = (text: string): string =>
     .replace(/\u2029/g, "\n")
     .replace(/\r\n?/g, "\n")
     .replace(/\u0000+$/g, "");
+
+const withImageSize = (bytes: Uint8Array, mime: string): UmdImageRaw => {
+  const size = readImageSize(bytes);
+  return size ? { bytes, mime, width: size.width, height: size.height } : { bytes, mime };
+};
 
 export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
   const buffer =
@@ -503,7 +620,7 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
       warnings.push("已跳过无法识别的 UMD 图片数据块");
       continue;
     }
-    images.push({ bytes: record.bytes, mime });
+    images.push(withImageSize(record.bytes, mime));
   }
   // 部分图片型 UMD 不写 0x0E / 0x0F 功能块，退化为按图片魔数识别未被引用的数据块
   if (!images.length && !chapters.length) {
@@ -511,7 +628,7 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
       if (reservedIds.has(record.id) || contentIds.has(record.id)) continue;
       if (images.length >= UMD_LIMITS.images) break;
       const mime = detectImageMime(record.bytes);
-      if (mime) images.push({ bytes: record.bytes, mime });
+      if (mime) images.push(withImageSize(record.bytes, mime));
     }
     if (images.length) {
       warnings.push("UMD 图片缺少功能块标记，已按图片文件头回退识别");
@@ -528,7 +645,7 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
       warnings.push("UMD 封面超过大小上限，已忽略");
     } else {
       const mime = detectImageMime(record.bytes);
-      if (mime) cover = { bytes: record.bytes, mime };
+      if (mime) cover = withImageSize(record.bytes, mime);
       else warnings.push("UMD 封面格式无法识别，已忽略");
     }
   }

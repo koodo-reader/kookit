@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateSync } from "node:zlib";
-import { parseUmd, UMD_MAGIC } from "../src/libs/umd/parser.ts";
+import { parseUmd, readImageSize, UMD_MAGIC } from "../src/libs/umd/parser.ts";
 import { buildTextChapterHtml, makeUmdBook } from "../src/libs/umd/book.ts";
 
 const word = (value: number): Uint8Array => {
@@ -64,6 +64,13 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
 const PNG = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00,
 ]);
+// 完整的 1x1 PNG，便于校验图片头尺寸解析
+const FULL_PNG = new Uint8Array(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3ioAAAAASUVORK5CYII=",
+    "base64"
+  )
+);
 
 const SAMPLE_TEXT =
   "第一章 起源\n第一章正文\n第二章 发展\n第二章正文";
@@ -318,6 +325,7 @@ test("makeUmdBook：目录、章节、封面 Blob 与 href 解析", async () => 
   assert.equal(book.metadata.published, "2009-05-22");
   assert.equal(book.metadata.layout, "");
   assert.equal(book.rendition.layout, "reflowable");
+  assert.equal(book.rendition.viewport, undefined);
   assert.equal(book.sections.length, 2);
   assert.deepEqual(
     book.toc.map((item: any) => item.label),
@@ -338,8 +346,11 @@ test("makeUmdBook：目录、章节、封面 Blob 与 href 解析", async () => 
 
 test("makeUmdBook：图片 UMD 逐图成节，有标题用标题", async () => {
   const book = await makeUmdBook(
-    buildComicFixture([JPEG, PNG], { titles: ["封面页", "正文页"] })
+    buildComicFixture([JPEG, FULL_PNG], { titles: ["封面页", "正文页"] })
   );
+  assert.equal(book.metadata.layout, "pre-paginated");
+  assert.equal(book.rendition.layout, "pre-paginated");
+  assert.deepEqual(book.rendition.viewport, { width: 1000, height: 1000 });
   assert.equal(book.sections.length, 2);
   assert.deepEqual(
     book.toc.map((item: any) => item.label),
@@ -372,6 +383,8 @@ test("makeUmdBook：混排 UMD 在正文后追加插图章节", async () => {
     data(400, JPEG)
   );
   const book = await makeUmdBook(withImages);
+  assert.equal(book.metadata.layout, "");
+  assert.equal(book.rendition.layout, "reflowable");
   assert.equal(book.sections.length, 3);
   assert.deepEqual(
     book.toc.map((item: any) => item.label),
@@ -420,4 +433,74 @@ test("封面类型标记为 2 时按 png 识别", () => {
   );
   const parsed = parseUmd(withCover);
   assert.equal(parsed.cover?.mime, "image/png");
+});
+
+test("type 2 夹带文字时仍按固定版式图片渲染", async () => {
+  const withText = insertBeforeEnd(
+    buildTextFixture({ type: 2, cover: undefined }),
+    func(0x0e, new Uint8Array([1])),
+    data(400, JPEG),
+    data(401, PNG)
+  );
+  const book = await makeUmdBook(withText);
+  assert.equal(book.metadata.layout, "pre-paginated");
+  // 文字章节被忽略，只剩两页图片（若走可重排会是 2 章正文 + 1 个插图章节）
+  assert.equal(book.sections.length, 2);
+});
+
+test("type 3 只有图片时按固定版式渲染", async () => {
+  const bytes = concat(
+    magic,
+    func(0x01, new Uint8Array([3, 0, 0])),
+    func(0x02, utf16("纯图集")),
+    func(0x0e, new Uint8Array([1])),
+    data(300, PNG),
+    END_RECORD
+  );
+  const book = await makeUmdBook(bytes);
+  assert.equal(book.metadata.layout, "pre-paginated");
+  assert.equal(book.sections.length, 1);
+});
+
+test("从图片文件头读取尺寸（PNG / JPEG / GIF / BMP）", () => {
+  assert.deepEqual(readImageSize(FULL_PNG), { width: 1, height: 1 });
+
+  const jpeg = new Uint8Array([
+    0xff, 0xd8, // SOI
+    0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, // APP0（无尺寸）
+    0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x03, 0x03,
+    0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+  ]);
+  assert.deepEqual(readImageSize(jpeg), { width: 3, height: 2 });
+
+  const gif = new Uint8Array([
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x40, 0x01, 0xf0, 0x00,
+  ]);
+  assert.deepEqual(readImageSize(gif), { width: 320, height: 240 });
+
+  const bmp = new Uint8Array(30);
+  bmp[0] = 0x42;
+  bmp[1] = 0x4d;
+  bmp[18] = 0x10;
+  bmp[19] = 0x00;
+  bmp[22] = 0x20;
+  bmp[23] = 0x00;
+  assert.deepEqual(readImageSize(bmp), { width: 16, height: 32 });
+
+  assert.equal(readImageSize(JPEG), null);
+});
+
+test("视口比例按最常见图片尺寸计算", async () => {
+  const wide = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x06, 0x40, 0x00, 0x00, 0x04, 0x38,
+  ]);
+  const book = await makeUmdBook(buildComicFixture([wide, wide, FULL_PNG]));
+  // 1600x1080 出现两次，1x1 出现一次，取 1.481
+  assert.ok(book.rendition.viewport);
+  assert.ok(
+    Math.abs(
+      book.rendition.viewport.width / book.rendition.viewport.height - 1.481
+    ) < 0.001
+  );
 });

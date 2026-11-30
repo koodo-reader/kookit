@@ -69,7 +69,7 @@ GeneralRender (src/renders/GeneralRender.ts)
 | `@web-ppt/core`    | PPTX / PPT page rendering to SVG                               |
 | pdf.js             | PDF rendering engine, loaded from the host (`window.pdfjsLib`) |
 
-The DjVu, legacy DOC (.doc binary format), RTF and UMD parsers are vendored under `src/libs/` and require no external dependencies. UMD (Universal Mobile Document) is parsed straight from the binary container — chapter offsets, title table, zlib-compressed text chunks and image blocks — and rendered through the same reflowable HTML pipeline as TXT; no intermediate EPUB conversion is involved.
+The DjVu, legacy DOC (.doc binary format), RTF and UMD parsers are vendored under `src/libs/` and require no external dependencies. UMD (Universal Mobile Document) is parsed straight from the binary container — chapter offsets, title table, zlib-compressed text chunks and image blocks — with no intermediate EPUB conversion. Text UMD uses the same reflowable HTML pipeline as TXT; image/comic UMD is marked `pre-paginated` on import and rendered through the shared fixed-layout pipeline (`FixedLayoutRender`, one image per page).
 
 ## License
 

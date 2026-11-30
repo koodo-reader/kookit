@@ -70,6 +70,35 @@ export const buildImageChapterHtml = (image: UmdImageRaw): string => {
 export const buildGalleryHtml = (images: UmdImageRaw[]): string =>
   images.map((image) => buildImageChapterHtml(image)).join("");
 
+/**
+ * 按图片文件头尺寸取"最常见宽高比"，转成固定版式的 viewport。
+ * 命中后 FixedLayoutRender 无需再解码前几页图片去采样。
+ */
+const getCommonViewport = (images: UmdImageRaw[]) => {
+  const ratios = images
+    .filter((image) => image.width && image.height)
+    .map(
+      (image) =>
+        Math.round(((image.width as number) / (image.height as number)) * 1000) /
+        1000
+    )
+    .filter((ratio) => ratio > 0);
+  if (!ratios.length) return null;
+  const frequency = new Map<number, number>();
+  for (const ratio of ratios) {
+    frequency.set(ratio, (frequency.get(ratio) || 0) + 1);
+  }
+  let best = ratios[0];
+  let bestCount = 0;
+  frequency.forEach((count, ratio) => {
+    if (count > bestCount) {
+      bestCount = count;
+      best = ratio;
+    }
+  });
+  return { width: Math.round(best * 1000), height: 1000 };
+};
+
 const makeBookTitle = (parsed: UmdParsed): string =>
   (parsed.title || "").trim();
 
@@ -112,9 +141,15 @@ export const makeUmdBook = async (buffer: ArrayBuffer | Uint8Array) => {
     labels.push(label);
   };
 
-  const isComic =
+  // 纯图片/漫画型：有图片，且（类型标为图片，或没有任何实际正文）。
+  // 这类书用固定版式逐页渲染（FixedLayoutRender），其余保持可重排。
+  const hasText = parsed.chapters.some(
+    (chapter: UmdChapterRaw) => chapter.text.trim() !== ""
+  );
+  const imageOnly =
     parsed.images.length > 0 &&
-    (parsed.rawType === 2 || !parsed.chapters.length);
+    (parsed.rawType === 2 || (parsed.rawType !== 1 && !hasText));
+  const isComic = imageOnly;
 
   if (isComic) {
     // 图片型 UMD：一图一节，便于逐页翻动。标题数与图片数一致时才按标题命名，
@@ -178,8 +213,15 @@ export const makeUmdBook = async (buffer: ArrayBuffer | Uint8Array) => {
     href: section.href,
     subitems: [],
   }));
-  // UMD 为可重排文本，不能标记为 pre-paginated
-  book.rendition = { layout: "reflowable" };
+  // 图片型 UMD 走固定版式（按页渲染），文本型保持可重排
+  book.metadata.layout = imageOnly ? "pre-paginated" : "";
+  book.rendition = {
+    layout: imageOnly ? "pre-paginated" : "reflowable",
+  };
+  const viewport = imageOnly ? getCommonViewport(parsed.images) : null;
+  if (viewport) {
+    book.rendition.viewport = viewport;
+  }
   const findIndex = (href: string) => {
     const index = parseInt(String(href || "").split("#")[0], 10);
     return Number.isFinite(index) && index >= 0 && index < sections.length
