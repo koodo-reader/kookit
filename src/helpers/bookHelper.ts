@@ -104,6 +104,8 @@ class BookHelper {
       }
     } else if (format === "FB2") {
       rendition = new Kookit.Fb2Render(result, config);
+    } else if (format === "UMD") {
+      rendition = new Kookit.UmdRender(result, config);
     } else if (format === "CHM") {
       rendition = new Kookit.ChmRender(result, config);
     } else if (format === "DOCX") {
@@ -178,6 +180,7 @@ class BookHelper {
           case "azw":
           case "azw3":
           case "fb2":
+          case "umd":
           case "chm":
             metadata = await rendition.getMetadata();
             [name, author, description, publisher, cover] = [

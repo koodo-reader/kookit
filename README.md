@@ -6,7 +6,7 @@ kookit is built with TypeScript and Rollup, and serves as the core rendering eng
 
 | Category           | Formats                                             |
 | ------------------ | --------------------------------------------------- |
-| Reflowable books   | EPUB, MOBI, AZW3, AZW, TXT, MD, FB2, DOCX, DOC, RTF |
+| Reflowable books   | EPUB, MOBI, AZW3, AZW, TXT, MD, FB2, UMD, DOCX, DOC, RTF |
 | Fixed-layout books | PDF, XPS, OXPS, DJVU, DJV, OFD                      |
 | Comic books        | CBZ, CBR, CBT, CB7                                  |
 | Documents          | CHM, HTML, XHTML, MHTML, HTM, XML, PPTX, PPT        |
@@ -39,7 +39,7 @@ The build outputs are hardcoded in `rollup.config.js` and go directly into the h
 ```text
 GeneralRender (src/renders/GeneralRender.ts)
     ├── EpubRender / MobiRender / HtmlRender / Fb2Render
-    ├── TxtRender / MdRender / DocxRender / DocRender / RtfRender
+    ├── TxtRender / MdRender / UmdRender / DocxRender / DocRender / RtfRender
     ├── PdfRender / PdfTextRender
     ├── ComicRender / FixedLayoutRender
     ├── PptxRender / XpsRender / OfdRender / DjvuRender
@@ -69,7 +69,7 @@ GeneralRender (src/renders/GeneralRender.ts)
 | `@web-ppt/core`    | PPTX / PPT page rendering to SVG                               |
 | pdf.js             | PDF rendering engine, loaded from the host (`window.pdfjsLib`) |
 
-The DjVu, legacy DOC (.doc binary format) and RTF parsers are vendored under `src/libs/` and require no external dependencies.
+The DjVu, legacy DOC (.doc binary format), RTF and UMD parsers are vendored under `src/libs/` and require no external dependencies. UMD (Universal Mobile Document) is parsed straight from the binary container — chapter offsets, title table, zlib-compressed text chunks and image blocks — and rendered through the same reflowable HTML pipeline as TXT; no intermediate EPUB conversion is involved.
 
 ## License
 

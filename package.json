@@ -29,7 +29,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:text-color": "node --experimental-strip-types --test test/textColor.test.ts",
     "test:text-processor": "node --experimental-strip-types --test test/textProcessor.test.ts",
-    "test:djvu": "esbuild test/djvu-scale.test.ts --bundle --platform=node --format=cjs --outfile=.djvu-scale.test.cjs && node --test .djvu-scale.test.cjs && rimraf .djvu-scale.test.cjs"
+    "test:djvu": "esbuild test/djvu-scale.test.ts --bundle --platform=node --format=cjs --outfile=.djvu-scale.test.cjs && node --test .djvu-scale.test.cjs && rimraf .djvu-scale.test.cjs",
+    "test:umd": "esbuild test/umd.test.ts --bundle --platform=node --format=cjs --outfile=.umd.test.cjs && node --test .umd.test.cjs && rimraf .umd.test.cjs"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "^7.18.7",

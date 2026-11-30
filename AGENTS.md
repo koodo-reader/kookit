@@ -4,6 +4,7 @@
 yarn dev          # 开发模式，Rollup 监听文件变化
 yarn build        # 生产构建（同时输出桌面版和移动版）
 yarn clean        # 清理 build/dist/docs 目录
+yarn test:umd     # UMD 解析器单测（esbuild 打包 + node --test）
 ```
 
 **构建输出目标**（在 `rollup.config.js` 中硬编码为本地路径）：
@@ -12,7 +13,7 @@ yarn clean        # 清理 build/dist/docs 目录
 - 移动版 UMD → `D:\Project\koodo-reader-expo\assets\lib\kookit.min.txt`
 - 移动版 ES 模块 → `D:\Project\koodo-reader-expo\assets\lib\kookit-mobile.min.js`
 
-无测试框架，无 CI/CD。
+无 CI/CD；单测用 `node:test`，脚本见 `package.json` 的 `test:*`（`test:umd` 会先用 esbuild 打包）。
 
 ## 重要规则
 
@@ -27,7 +28,7 @@ yarn clean        # 清理 build/dist/docs 目录
 ```
 GeneralRender (src/renders/GeneralRender.ts)  ← 1400+ 行基类
     ├── EpubRender / MobiRender / HtmlRender / Fb2Render
-    ├── TxtRender / MdRender / DocxRender
+    ├── TxtRender / MdRender / UmdRender / DocxRender
     ├── PdfRender / PdfTextRender
     ├── ComicRender
     └── CacheRender
@@ -91,4 +92,6 @@ outerDoc.body (CSS columns, overflow-x: hidden)
 | `src/utils/noteUtil.ts`       | 高亮笔记的渲染与清除                       |
 | `src/utils/animationUtil.ts`  | 仿真翻书（mimical）动画                    |
 | `src/libs/cfi.ts`             | EPUB CFI 解析与生成                        |
+| `src/libs/umd/parser.ts`      | UMD 二进制解析（块结构、zlib 正文、图片）    |
+| `src/libs/umd/book.ts`        | UMD → book/sections/toc/封面适配            |
 | `src/libs/zh-convert.ts`      | 中文繁简转换（120KB+，勿随意修改）         |
