@@ -15,6 +15,7 @@ import { inflateSync, unzlibSync } from "fflate";
  * - 章节偏移是解压后 UTF-16LE 正文字节流里的绝对偏移，字符下标 = 偏移 / 2
  *   （UTF-16LE 每 2 字节恰好对应 1 个 JS 字符串码元，代理对天然不会被切断）；
  * - 正文用 U+2029 作段落分隔符，需要还原成 \n；
+ * - 部分写入器把段首缩进写成私用区码位（如 U+E5E5），需要还原成全角空格；
  * - 文件类型 1 = 文字，2 = 图片（漫画），3 = 混排；图片数据挂在 0x0E / 0x0F 功能块下。
  */
 
@@ -399,11 +400,62 @@ const readTitleTable = (bytes: Uint8Array | undefined): string[] => {
   return titles;
 };
 
+const PRIVATE_USE = /[\uE000-\uF8FF]/;
+const LEADING_PRIVATE_USE = /^[\uE000-\uF8FF]+/;
+const isPrivateUse = (code: number): boolean => code >= 0xe000 && code <= 0xf8ff;
+
+/**
+ * 部分 UMD 写入器把段首缩进写成了私用区码位（实测常见 U+E5E5，应为两个全角空格），
+ * 这类码位没有标准字形，阅读器只能显示成「方框」。
+ * 只还原「几乎仅出现在段首」的私用区字符，正文中间的私用区字形保持原样。
+ */
+const restorePrivateIndent = (text: string): string => {
+  if (!PRIVATE_USE.test(text)) return text;
+  const lines = text.split("\n");
+  const total = new Map<number, number>();
+  const atLineStart = new Map<number, number>();
+  const count = (map: Map<number, number>, code: number) =>
+    map.set(code, (map.get(code) || 0) + 1);
+
+  for (const line of lines) {
+    for (let index = 0; index < line.length; index++) {
+      const code = line.charCodeAt(index);
+      if (isPrivateUse(code)) count(total, code);
+    }
+    const indent = LEADING_PRIVATE_USE.exec(line);
+    if (indent) {
+      for (let index = 0; index < indent[0].length; index++) {
+        count(atLineStart, indent[0].charCodeAt(index));
+      }
+    }
+  }
+
+  const indentChars = new Set<number>();
+  total.forEach((occurrences, code) => {
+    const leading = atLineStart.get(code) || 0;
+    if (leading > 0 && leading >= occurrences * 0.9) indentChars.add(code);
+  });
+  if (!indentChars.size) return text;
+
+  return lines
+    .map((line) =>
+      line.replace(LEADING_PRIVATE_USE, (run) => {
+        for (let index = 0; index < run.length; index++) {
+          if (!indentChars.has(run.charCodeAt(index))) return run;
+        }
+        return "\u3000".repeat(run.length);
+      })
+    )
+    .join("\n");
+};
+
 const normalizeText = (text: string): string =>
-  text
-    .replace(/\u2029/g, "\n")
-    .replace(/\r\n?/g, "\n")
-    .replace(/\u0000+$/g, "");
+  restorePrivateIndent(
+    text
+      .replace(/\u2029/g, "\n")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\u0000+$/g, "")
+  );
 
 const withImageSize = (bytes: Uint8Array, mime: string): UmdImageRaw => {
   const size = readImageSize(bytes);

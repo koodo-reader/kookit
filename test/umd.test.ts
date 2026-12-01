@@ -196,6 +196,31 @@ test("段落分隔符 U+2029、CRLF 与尾部补零归一", () => {
   assert.equal(parsed.chapters[0].text, "第一段\n第二段\n第三段\n\n");
 });
 
+test("段首私用区缩进（U+E5E5）还原为全角空格", () => {
+  const raw = "\uE5E5\uE5E5第一段\n\uE5E5\uE5E5第二段";
+  const parsed = parseUmd(
+    buildTextFixture({
+      text: raw,
+      chapterTitles: ["第一段"],
+      chapterOffsets: [0],
+    })
+  );
+  assert.equal(parsed.chapters[0].text, "\u3000\u3000第一段\n\u3000\u3000第二段");
+});
+
+test("正文中间的私用区字符不当作缩进", () => {
+  // 同一码位仅在段首出现一次、正文中间也出现一次：占比不足，整体保持原样
+  const raw = "\uE5E5第一段\n正文里的私用符号\uE5E5";
+  const parsed = parseUmd(
+    buildTextFixture({
+      text: raw,
+      chapterTitles: ["第一段"],
+      chapterOffsets: [0],
+    })
+  );
+  assert.equal(parsed.chapters[0].text, raw);
+});
+
 test("正文索引顺序反了也按文件物理顺序拼接", () => {
   const parsed = parseUmd(buildTextFixture({ reversedIndex: true }));
   assert.equal(parsed.chapters[0].text, "第一章 起源\n第一章正文\n");
