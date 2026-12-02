@@ -44,6 +44,7 @@ import {
   showNoteHighlightBatch,
   applyWordDefinitions,
   clearWordDefinitions,
+  getNoteTooltipContent,
 } from "../utils/noteUtil";
 import { addPageAnimation } from "../utils/animationUtil";
 import rangy from "rangy/lib/rangy-core.js";
@@ -1638,7 +1639,7 @@ class GeneralRender extends EventEmitter {
       colorCode: item.color,
       noteKey: item.key,
       isNote: item.notes !== "",
-      noteContent: item.notes || "",
+      noteContent: getNoteTooltipContent(item),
     }));
 
     try {
@@ -1694,7 +1695,7 @@ class GeneralRender extends EventEmitter {
       iframe,
       item.notes !== "",
       this.isMobile === "yes",
-      item.notes || ""
+      getNoteTooltipContent(item)
     );
   }
 

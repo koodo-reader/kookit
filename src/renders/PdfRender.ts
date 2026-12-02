@@ -8,7 +8,11 @@ import GeneralParser from "../utils/generalParser.js";
 import { isPDF, makePDF } from "../libs/pdf.js";
 import GeneralRender from "./GeneralRender.js";
 import AnnotationManager from "../utils/annotationUtil.js";
-import { clearHighlight, showPDFHighlight } from "../utils/noteUtil.js";
+import {
+  clearHighlight,
+  showPDFHighlight,
+  getNoteTooltipContent,
+} from "../utils/noteUtil.js";
 import {
   createPDFContainer,
   createPDFIframe,
@@ -937,7 +941,7 @@ class PdfRender extends GeneralRender {
           subDoc,
           item.notes !== "",
           this.isMobile === "yes",
-          item.notes || ""
+          getNoteTooltipContent(item)
         );
       } catch (e) {
         console.warn(
@@ -993,7 +997,7 @@ class PdfRender extends GeneralRender {
       subDoc,
       item.notes !== "",
       this.isMobile === "yes",
-      item.notes || ""
+      getNoteTooltipContent(item)
     );
     this.clearSelection();
   }
