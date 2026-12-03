@@ -2089,8 +2089,13 @@ class GeneralRender extends EventEmitter {
         }
         node = candidate;
       } else if (content.trim() && content.trim().length <= 3000) {
-        node = document.createElement("div");
-        node.innerHTML = content;
+        // `content` is book text collected with textContent, so entities have
+        // already been decoded. Parse it in an inert document instead of a
+        // main-document element: DOMParser documents have no browsing context,
+        // so scripts and inline event handlers cannot run there. This keeps
+        // legitimate footnote markup (links, emphasis, classes) intact; the
+        // caller still sanitizes the returned HTML before rendering it.
+        node = new DOMParser().parseFromString(content, "text/html").body;
       }
     }
     let htmlContent = node.innerHTML;
