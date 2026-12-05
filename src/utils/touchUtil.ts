@@ -964,6 +964,86 @@ export const addAppleTouchEvent = (
     format,
     enableScrollPin: false,
   });
+  let lastPostedSelectionText = "";
+  let pendingSelectionText = "";
+  let selectionPollTimer: any = null;
+  // 选区存在期间轮询一次（拖拽选区手柄时 touchend 不会再次触发）
+  const SELECTION_POLL_DELAY = 250;
+  let postSelectText = async () => {
+    const selectedText = iWin.getSelection().toString().trim();
+    if (!selectedText) return;
+    lastPostedSelectionText = selectedText;
+    var range = iWin.getSelection().getRangeAt(0);
+    var rect = range.getBoundingClientRect();
+    var pageSize = render.getPageSize();
+    var position: any = {
+      top: rect.top - element.scrollTop,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+      screenWidth: window.innerWidth,
+      screenHeight: window.innerHeight,
+      sectionHeight: pageSize.sectionHeight,
+      sectionWidth: pageSize.sectionWidth,
+      gap: pageSize.gap,
+      scale: window.visualViewport.scale,
+      offsetLeft: getScreenLeftOffset(),
+      offsetTop: getScreenTopOffset(),
+    };
+    rangy.init();
+    let charRange = null;
+    if (format === "PDF") {
+      let id = iframe?.getAttribute("id") || "";
+      let chapterDocIndex = id ? parseInt(id.split("-").reverse()[0]) : 0;
+      position.chapterDocIndex = chapterDocIndex + "";
+      charRange = await render.getHighlightCoords(chapterDocIndex);
+      let subContainer = iframe.parentElement;
+      if (subContainer) {
+        position.top =
+          position.top + parseFloat(subContainer.getBoundingClientRect().top);
+      }
+    } else {
+      charRange = await render.getHighlightCoords();
+    }
+    let sentence = getSelectionSentence(doc);
+    window.ReactNativeWebView.postMessage(
+      JSON.stringify({
+        event: "select-text",
+        selectedText: selectedText,
+        sentence: sentence,
+        position: position,
+        range: charRange,
+      })
+    );
+  };
+  // iOS 拖拽选区手柄扩选时不会再次触发 touchend，handle 拖拽也不一定按步触发
+  // selectionchange（Android 则有 triggerSelectionMenu 定时重推），所以选区存在期间
+  // 用轮询兜底：文字连续变化时不推，稳定一个轮询周期后把最新的文字/位置/字符范围
+  // 重新推一次 select-text。文字与上次推送相同则跳过——RN 侧把重复的
+  // select-text 当作“再次点击选区取消选中”。
+  let pollSelection = () => {
+    if (selectionPollTimer) return;
+    selectionPollTimer = setInterval(() => {
+      const selectedText = iWin.getSelection().toString().trim();
+      if (!selectedText) {
+        lastPostedSelectionText = "";
+        pendingSelectionText = "";
+        clearInterval(selectionPollTimer);
+        selectionPollTimer = null;
+        return;
+      }
+      if (selectedText === lastPostedSelectionText) {
+        pendingSelectionText = "";
+        return;
+      }
+      if (selectedText !== pendingSelectionText) {
+        pendingSelectionText = selectedText;
+        return;
+      }
+      pendingSelectionText = "";
+      postSelectText();
+    }, SELECTION_POLL_DELAY);
+  };
   let onTouchEnd = async function (event) {
     window.isSwiping = false;
     let now = new Date().getTime();
@@ -1054,51 +1134,8 @@ export const addAppleTouchEvent = (
     const selectedText = iWin.getSelection().toString().trim();
 
     if (selectedText) {
-      var range = iWin.getSelection().getRangeAt(0);
-      var rect = range.getBoundingClientRect();
-      var pageSize = render.getPageSize();
-      var position: any = {
-        top: rect.top - element.scrollTop,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-        screenWidth: window.innerWidth,
-        screenHeight: window.innerHeight,
-        sectionHeight: pageSize.sectionHeight,
-        sectionWidth: pageSize.sectionWidth,
-        gap: pageSize.gap,
-        scale: window.visualViewport.scale,
-        offsetLeft: getScreenLeftOffset(),
-        offsetTop: getScreenTopOffset(),
-      };
-      rangy.init();
-      let charRange = null;
-      if (format === "PDF") {
-        let target: any = event.target;
-        let ownerDoc = target.ownerDocument;
-        let targetIframe = ownerDoc?.defaultView?.frameElement;
-        let id = targetIframe?.getAttribute("id") || "";
-        let chapterDocIndex = id ? parseInt(id.split("-").reverse()[0]) : 0;
-        position.chapterDocIndex = chapterDocIndex + "";
-        charRange = await render.getHighlightCoords(chapterDocIndex);
-        let subContainer = targetIframe.parentElement;
-        if (subContainer) {
-          position.top =
-            position.top + parseFloat(subContainer.getBoundingClientRect().top);
-        }
-      } else {
-        charRange = await render.getHighlightCoords();
-      }
-      let sentence = getSelectionSentence(doc);
-      window.ReactNativeWebView.postMessage(
-        JSON.stringify({
-          event: "select-text",
-          selectedText: selectedText,
-          sentence: sentence,
-          position: position,
-          range: charRange,
-        })
-      );
+      await postSelectText();
+      pollSelection();
       return;
     }
     if (!selectedText) {
@@ -1356,6 +1393,10 @@ export const addAppleTouchEvent = (
     (event) => {
       const selectedText = iWin.getSelection().toString().trim();
       if (!selectedText) {
+        if (selectionPollTimer) {
+          clearInterval(selectionPollTimer);
+          selectionPollTimer = null;
+        }
         selectionAutoTurn?.onSelectionCleared();
         return;
       }
