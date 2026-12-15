@@ -92,13 +92,13 @@ const focusCaretPos = (
   };
 };
 
-// Return the rect of the first non-whitespace glyph after the selection focus
-// (forward) or before it (backward) in document order. Hidden nodes are skipped.
-const findAdjacentGlyphRect = (
+// Return the first non-whitespace glyph after the selection focus (forward) or
+// before it (backward) in document order. Hidden nodes are skipped.
+const findAdjacentGlyph = (
   doc: Document,
   sel: Selection,
   forward: boolean
-): DOMRect | null => {
+): { node: Text; rect: DOMRect } | null => {
   const focusNode = sel.focusNode;
   if (!focusNode || focusNode.nodeType !== Node.TEXT_NODE || !doc.body) {
     return null;
@@ -117,33 +117,53 @@ const findAdjacentGlyphRect = (
     }
   };
 
-  const scanNode = (node: Text): DOMRect | null => {
+  const scanNode = (node: Text): { node: Text; rect: DOMRect } | null => {
     const value = node.textContent ?? "";
     if (forward) {
       const start =
         node === textNode ? Math.min(sel.focusOffset, value.length) : 0;
       const match = /\S/.exec(value.slice(start));
       if (!match) return null;
-      return rectAt(node, start + match.index);
+      const rect = rectAt(node, start + match.index);
+      return rect ? { node, rect } : null;
     }
     const end =
       node === textNode ? Math.min(sel.focusOffset, value.length) : value.length;
     const prefix = value.slice(0, end).replace(/\s+$/, "");
     if (!prefix) return null;
-    return rectAt(node, prefix.length - 1);
+    const rect = rectAt(node, prefix.length - 1);
+    return rect ? { node, rect } : null;
   };
 
-  let rect = scanNode(textNode);
-  if (rect) return rect;
+  let glyph = scanNode(textNode);
+  if (glyph) return glyph;
 
   const walker = doc.createTreeWalker(doc.body, 4);
   walker.currentNode = textNode;
   while (true) {
     const next = forward ? walker.nextNode() : walker.previousNode();
     if (!next) return null;
-    rect = scanNode(next as Text);
-    if (rect) return rect;
+    glyph = scanNode(next as Text);
+    if (glyph) return glyph;
   }
+};
+
+// Nearest block-level container (usually the paragraph element) for a glyph.
+const getParagraphBlock = (doc: Document, node: Node): Element | null => {
+  let el: Element | null =
+    node.nodeType === Node.ELEMENT_NODE
+      ? (node as Element)
+      : node.parentElement;
+  const view = doc.defaultView;
+  while (el && el !== doc.body && el !== doc.documentElement) {
+    const display =
+      view && typeof view.getComputedStyle === "function"
+        ? view.getComputedStyle(el).display
+        : "";
+    if (display && !display.startsWith("inline")) return el;
+    el = el.parentElement;
+  }
+  return doc.body;
 };
 
 const isRectInViewport = (rect: DOMRect, w: number, h: number): boolean =>
@@ -343,20 +363,32 @@ export const createSelectionAutoTurn = (
     return logical > 1;
   };
 
+  const spansPageBreakWithNext = (
+    prevGlyph: { node: Text; rect: DOMRect },
+    nextGlyph: { node: Text; rect: DOMRect }
+  ): boolean =>
+    getParagraphBlock(doc, prevGlyph.node) ===
+    getParagraphBlock(doc, nextGlyph.node);
+
   const computeBoundaryDir = (sel: Selection): Corner | null => {
     const { w, h } = viewportSize();
-    const nextRect = findAdjacentGlyphRect(doc, sel, true);
+    const nextGlyph = findAdjacentGlyph(doc, sel, true);
     if (
-      nextRect &&
-      !isRectInViewport(nextRect, w, h) &&
+      nextGlyph &&
+      !isRectInViewport(nextGlyph.rect, w, h) &&
       hasPageInDirection("br")
     ) {
-      return "br";
+      // Only turn the page when the current paragraph actually continues onto
+      // the next page; a paragraph that ends at the page edge must not turn.
+      const prevGlyph = findAdjacentGlyph(doc, sel, false);
+      if (prevGlyph && spansPageBreakWithNext(prevGlyph, nextGlyph)) {
+        return "br";
+      }
     }
-    const prevRect = findAdjacentGlyphRect(doc, sel, false);
+    const prevGlyph = findAdjacentGlyph(doc, sel, false);
     if (
-      prevRect &&
-      !isRectInViewport(prevRect, w, h) &&
+      prevGlyph &&
+      !isRectInViewport(prevGlyph.rect, w, h) &&
       hasPageInDirection("tl")
     ) {
       return "tl";
