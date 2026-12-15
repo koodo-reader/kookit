@@ -1200,6 +1200,20 @@ class PdfRender extends GeneralRender {
       }
     }
   }
+  // 单页/双页模式只裁剪 iframe 的可视区域，不改容器高度，避免分页列布局重排
+  applyPdfCropToPage(subIframe: any, docLayer: any) {
+    const { top, bottom, left, right } = this.pdfCrop;
+    const layerRect = docLayer.getBoundingClientRect();
+    const cropLeft = layerRect.left + (layerRect.width * left) / 100;
+    const cropTop = layerRect.top + (layerRect.height * top) / 100;
+    const cropRight = layerRect.right - (layerRect.width * right) / 100;
+    const cropBottom = layerRect.bottom - (layerRect.height * bottom) / 100;
+    const insetTop = Math.max(0, cropTop);
+    const insetLeft = Math.max(0, cropLeft);
+    const insetRight = Math.max(0, subIframe.clientWidth - cropRight);
+    const insetBottom = Math.max(0, subIframe.clientHeight - cropBottom);
+    subIframe.style.clipPath = `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px)`;
+  }
   applyAnnotationConfig(config: any) {
     this.annotationManager.applyConfig(config);
   }
@@ -1248,18 +1262,29 @@ class PdfRender extends GeneralRender {
     if (this.isDarkMode === "yes") {
       docLayer.style.filter = "invert(1) hue-rotate(180deg) contrast(0.95)";
     }
-    if (
+    const hasPdfCrop =
       this.pdfCrop.top > 0 ||
+      this.pdfCrop.bottom > 0 ||
       this.pdfCrop.left > 0 ||
-      this.pdfCrop.right > 0
+      this.pdfCrop.right > 0;
+    if (
+      this.readerMode === "scroll" &&
+      (this.pdfCrop.top > 0 ||
+        this.pdfCrop.left > 0 ||
+        this.pdfCrop.right > 0)
     ) {
       this.applyPdfCrop(subIframe, subDoc);
     }
 
     if (this.readerMode === "single" || this.readerMode === "double") {
+      const layerRect = docLayer.getBoundingClientRect();
+      const cropTop = (layerRect.height * this.pdfCrop.top) / 100;
+      const visibleHeight =
+        (layerRect.height *
+          (100 - this.pdfCrop.top - this.pdfCrop.bottom)) /
+        100;
       let additionalHeight =
-        this.element.clientHeight / 2 -
-        docLayer.getBoundingClientRect().height / 2;
+        this.element.clientHeight / 2 - (cropTop + visibleHeight / 2);
       docLayer.style.marginTop = additionalHeight + "px";
       subIframe.style.height =
         docLayer.getBoundingClientRect().height + additionalHeight + "px";
@@ -1270,9 +1295,18 @@ class PdfRender extends GeneralRender {
       }
     }
     if (this.readerMode !== "scroll") {
+      const layerWidth = docLayer.getBoundingClientRect().width;
+      const cropLeft = (layerWidth * this.pdfCrop.left) / 100;
+      const visibleWidth =
+        (layerWidth * (100 - this.pdfCrop.left - this.pdfCrop.right)) / 100;
       docLayer.style.marginLeft = `calc(50% - ${
-        docLayer.getBoundingClientRect().width / 2
+        cropLeft + visibleWidth / 2
       }px)`;
+      if (hasPdfCrop) {
+        this.applyPdfCropToPage(subIframe, docLayer);
+      } else {
+        subIframe.style.clipPath = "";
+      }
     }
     docLayer.style.visibility = "visible";
     if (
@@ -1351,6 +1385,17 @@ class PdfRender extends GeneralRender {
     let { width, height } = await this.getPageDimension(
       this.templateChapterDocIndex
     );
+    // 按裁切后的可见尺寸计算缩放，让去掉页边距后的内容仍能铺满单页/双页槽位
+    const visibleWidthRatio =
+      (100 - this.pdfCrop.left - this.pdfCrop.right) / 100;
+    const visibleHeightRatio =
+      (100 - this.pdfCrop.top - this.pdfCrop.bottom) / 100;
+    if (visibleWidthRatio > 0) {
+      width = width * visibleWidthRatio;
+    }
+    if (visibleHeightRatio > 0) {
+      height = height * visibleHeightRatio;
+    }
 
     let viewWidth = doc.body.clientWidth;
     let viewHeight = this.element.clientHeight;

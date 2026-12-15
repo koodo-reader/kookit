@@ -19,6 +19,8 @@ let containChars = [];
 let startWithChars = [
   "CHAPTER",
   "Chapter",
+  "EPISODE",
+  "Episode",
   "序章",
   "前言",
   "声明",
