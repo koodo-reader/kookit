@@ -84,10 +84,10 @@ export const createSelectionAutoTurn = (
     pinnedScrollTop = null;
   };
 
-  const performTurn = () => {
+  const performTurn = (direction: "next" | "prev") => {
     if (isAutoTurning) return;
     isAutoTurning = true;
-    const turning = render.next();
+    const turning = direction === "next" ? render.next() : render.prev();
     Promise.resolve(turning).finally(() => {
       pinnedScrollLeft = doc.body.scrollLeft;
       pinnedScrollTop = doc.body.scrollTop;
@@ -95,7 +95,8 @@ export const createSelectionAutoTurn = (
     });
   };
 
-  window.__kookitSelectionNextPage = performTurn;
+  window.__kookitSelectionNextPage = () => performTurn("next");
+  window.__kookitSelectionPrevPage = () => performTurn("prev");
 
   const cancelAutoTurn = () => {};
 
