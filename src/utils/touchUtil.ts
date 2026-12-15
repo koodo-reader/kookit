@@ -3,6 +3,7 @@ import { createSelectionAutoTurn } from "./selectionAutoTurn";
 import { isRevertDirection, isRevertInput } from "./layoutUtil";
 
 import { getSectionGap, PAGE_TURN_DURATION } from "./common";
+import { isElementFootnote } from "./navigationUtil";
 declare var window: any;
 let isDragging = false;
 let lastPinchZoomTime = 0;
@@ -316,6 +317,38 @@ function findLinkElement(element) {
   }
 
   return null;
+}
+// iOS WKWebView 没有 Android WebView 的触摸校正（touch adjustment），
+// 脚注引用（如 <a href="#Fn1"><sup>1</sup></a>）的命中盒只有一个字符宽，
+// 点偏几像素就会落到正文上并触发翻页/菜单。点击时按矩形距离找落点附近
+// 最近的脚注链接，给脚注引用留出约一指的点击容差。
+const FOOTNOTE_TAP_SLOP = 16;
+function findNearbyFootnoteLink(
+  doc: Document,
+  x: number,
+  y: number,
+  radius: number = FOOTNOTE_TAP_SLOP
+): HTMLElement | null {
+  const links = doc.querySelectorAll("a[href]");
+  let best: HTMLElement | null = null;
+  let bestDistance = Infinity;
+  const maxDistance = radius * radius;
+  for (let index = 0; index < links.length; index++) {
+    const link = links[index] as HTMLElement;
+    if (!isElementFootnote(link)) continue;
+    const rect = link.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    const dx =
+      x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+    const dy =
+      y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    const distance = dx * dx + dy * dy;
+    if (distance <= maxDistance && distance < bestDistance) {
+      bestDistance = distance;
+      best = link;
+    }
+  }
+  return best;
 }
 function getTouchAction(
   col: number,
@@ -966,6 +999,7 @@ export const addAppleTouchEvent = (
   });
   let lastPostedSelectionText = "";
   let pendingSelectionText = "";
+  let pendingFootnoteLink: HTMLElement | null = null;
   let selectionPollTimer: any = null;
   // 选区存在期间轮询一次（拖拽选区手柄时 touchend 不会再次触发）
   const SELECTION_POLL_DELAY = 250;
@@ -1173,6 +1207,22 @@ export const addAppleTouchEvent = (
       Math.abs(distX) < swipeThreshold &&
       Math.abs(distY) < swipeThreshold
     ) {
+      if (pendingFootnoteLink) {
+        const link = pendingFootnoteLink;
+        pendingFootnoteLink = null;
+        // iOS 点偏时 click 会落到正文上，不会触发链接的 click 处理；
+        // 这里直接按脚注链接处理，并跳过下面的翻页/菜单网格分发。
+        await preventLinkNavigation(
+          {
+            target: link,
+            preventDefault: () => event.preventDefault(),
+            stopPropagation: () => event.stopPropagation(),
+          },
+          doc,
+          render
+        );
+        return;
+      }
       const width = document.documentElement.clientWidth;
       const height = document.documentElement.clientHeight;
       let normalizedX = Math.min(Math.max(touchEndX, 0), width);
@@ -1249,6 +1299,7 @@ export const addAppleTouchEvent = (
     }
   };
   let onTouchStart = function (event) {
+    pendingFootnoteLink = null;
     const target = event.target;
     if (!target) return;
 
@@ -1267,6 +1318,13 @@ export const addAppleTouchEvent = (
     touchStartTime = Date.now();
     touchStartX = touch.screenX;
     touchStartY = touch.screenY;
+    if (event.touches.length === 1) {
+      pendingFootnoteLink = findNearbyFootnoteLink(
+        doc,
+        touch.clientX,
+        touch.clientY
+      );
+    }
   };
   let lastTouchX = 0;
 
@@ -1353,6 +1411,7 @@ export const addAppleTouchEvent = (
     () => {
       isDragging = false;
       pinchZoomed = false;
+      pendingFootnoteLink = null;
     },
     { passive: false }
   );
