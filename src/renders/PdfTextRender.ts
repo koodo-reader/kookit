@@ -61,72 +61,71 @@ class PdfTextRender extends GeneralRender {
     this.bookKey = config.bookKey || ""; // 用于标识当前PDF的唯一键值，便于缓存管理
   }
 
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (this.isScannedPDF === "yes" && this.ocrEngine === "external-engine") {
-        this.chapterDocList = Array.from(
-          { length: this.pdfPageCount },
-          (_, i) => ({
-            label: i + "",
-            text: {
-              load: async () => "",
-              render: async () => {},
-              unload: async () => {},
-              getPage: async () => null,
-              getDimension: async () => ({ width: 0, height: 0 }),
-              getScale: async () => 1,
-              getPageCount: async () => 0,
-            },
-            href: "title" + i,
-          })
-        );
-        this.chapterList = Array.from(
-          { length: this.pdfPageCount },
-          (_, i) => ({
-            label: i + "",
-            href: "title" + i,
-            index: i,
-            subitems: [],
-          })
-        );
-        this.worker = this.externalWorker;
-      } else {
-        if (!this.book) {
-          await this.parse();
-        }
-        let parser = new GeneralParser(this.book);
-        this.chapterList = await parser.getChapter(this.book.toc);
-        this.chapterDocList = await parser.getChapterDoc();
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (this.isScannedPDF === "yes" && this.ocrEngine === "external-engine") {
+      this.chapterDocList = Array.from(
+        { length: this.pdfPageCount },
+        (_, i) => ({
+          label: i + "",
+          text: {
+            load: async () => "",
+            render: async () => {},
+            unload: async () => {},
+            getPage: async () => null,
+            getDimension: async () => ({ width: 0, height: 0 }),
+            getScale: async () => 1,
+            getPageCount: async () => 0,
+          },
+          href: "title" + i,
+        })
+      );
+      this.chapterList = Array.from(
+        { length: this.pdfPageCount },
+        (_, i) => ({
+          label: i + "",
+          href: "title" + i,
+          index: i,
+          subitems: [],
+        })
+      );
+      this.worker = this.externalWorker;
+    } else {
+      if (!this.book) {
+        await this.parse();
       }
+      let parser = new GeneralParser(this.book);
+      this.chapterList = await parser.getChapter(this.book.toc);
+      this.chapterDocList = await parser.getChapterDoc();
+    }
 
-      for (let index = 0; index < this.chapterDocList.length; index++) {
-        let chapterDoc = this.chapterDocList[index];
-        chapterDoc.text.load = async () => {
-          if (this.cache[index]) {
-            // 即使缓存存在，也要检查后续章节
-            this.preProcessNextChapters(index);
-            return this.cache[index];
-          }
-
-          let src = "";
-          // 优先处理当前章节
-          src = await this.processCurrentChapter(index);
-          // 异步处理后续章节
+    for (let index = 0; index < this.chapterDocList.length; index++) {
+      let chapterDoc = this.chapterDocList[index];
+      chapterDoc.text.load = async () => {
+        if (this.cache[index]) {
+          // 即使缓存存在，也要检查后续章节
           this.preProcessNextChapters(index);
-          return src;
-        };
-      }
-      createIframe(element, this.isAllowScript);
-      let doc = this.getDocument();
-      if (!doc) return;
-      handleLayout(element, this.readerMode, doc);
-      if (this.ocrEngine === "official-ai-ocr" && this.ocrLang === "accurate") {
-        const srcDoc = await window.PDFLib.PDFDocument.load(this.pdfBuffer);
-        this.pdfDoc = srcDoc;
-      }
-      resolve();
-    });
+          return this.cache[index];
+        }
+
+        let src = "";
+        // 优先处理当前章节
+        src = await this.processCurrentChapter(index);
+        // 异步处理后续章节
+        this.preProcessNextChapters(index);
+        return src;
+      };
+    }
+    createIframe(element, this.isAllowScript);
+    let doc = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    handleLayout(element, this.readerMode, doc);
+    if (this.ocrEngine === "official-ai-ocr" && this.ocrLang === "accurate") {
+      const srcDoc = await window.PDFLib.PDFDocument.load(this.pdfBuffer);
+      this.pdfDoc = srcDoc;
+    }
   }
 
   getPages() {

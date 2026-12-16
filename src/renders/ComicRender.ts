@@ -86,58 +86,56 @@ class ComicRender extends GeneralRender {
       },
     } as any;
   }
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        try {
-          await this.parse();
-        } catch (error) {
-          console.error(error);
-          reject(error);
-          return;
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (!this.book) {
+      try {
+        await this.parse();
+      } catch (error) {
+        console.error(error);
+        throw error;
+      }
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
+    // 从偶数页开始渲染（与 PdfRender 一致）：双页模式下在列表最前面插入一页
+    // 空白页，第一屏即为「空白 + 第 1 页」，后续对页才是 [2,3]、[4,5]
+    if (this.isStartFromEvenPage) {
+      this.chapterDocList = [
+        this.createBlankChapterDoc(),
+        ...this.chapterDocList,
+      ];
+    }
+    createIframe(element, this.isAllowScript);
+    let doc: any = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    await this.createComicContainer(doc);
+    let scrollTimeout: any = null;
+    if (this.readerMode === "scroll") {
+      this.element.addEventListener("scroll", (e) => {
+        if (scrollTimeout) {
+          clearTimeout(scrollTimeout);
         }
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
-      // 从偶数页开始渲染（与 PdfRender 一致）：双页模式下在列表最前面插入一页
-      // 空白页，第一屏即为「空白 + 第 1 页」，后续对页才是 [2,3]、[4,5]
-      if (this.isStartFromEvenPage) {
-        this.chapterDocList = [
-          this.createBlankChapterDoc(),
-          ...this.chapterDocList,
-        ];
-      }
-      createIframe(element, this.isAllowScript);
-      let doc: any = this.getDocument();
-      if (!doc) return;
-      await this.createComicContainer(doc);
-      let scrollTimeout: any = null;
-      if (this.readerMode === "scroll") {
-        this.element.addEventListener("scroll", (e) => {
-          if (scrollTimeout) {
-            clearTimeout(scrollTimeout);
-          }
-          scrollTimeout = setTimeout(async () => {
-            await this.handleComicScrollEvent(doc);
-            await this.record();
-          }, 100);
-        });
-      } else {
-        doc.addEventListener("scroll", (e) => {
-          if (scrollTimeout) {
-            clearTimeout(scrollTimeout);
-          }
-          scrollTimeout = setTimeout(async () => {
-            await this.handleComicScrollEvent(doc);
-            await this.record();
-          }, 200);
-        });
-      }
-      handlePDFLayout(element, this.readerMode, doc);
-      resolve();
-    });
+        scrollTimeout = setTimeout(async () => {
+          await this.handleComicScrollEvent(doc);
+          await this.record();
+        }, 100);
+      });
+    } else {
+      doc.addEventListener("scroll", (e) => {
+        if (scrollTimeout) {
+          clearTimeout(scrollTimeout);
+        }
+        scrollTimeout = setTimeout(async () => {
+          await this.handleComicScrollEvent(doc);
+          await this.record();
+        }, 200);
+      });
+    }
+    handlePDFLayout(element, this.readerMode, doc);
   }
   async createComicContainer(doc: Document) {
     const fragment = doc.createDocumentFragment();

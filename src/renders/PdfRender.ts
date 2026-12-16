@@ -92,97 +92,96 @@ class PdfRender extends GeneralRender {
     this.annotationManager.fabricDocumentProvider = (chapterDocIndex: number) =>
       this.getSubDocument(chapterDocIndex);
   }
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        await this.parse();
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
-      if (this.isStartFromEven === "yes" && this.readerMode === "double") {
-        this.chapterDocList = [
-          {
-            label: "",
-            text: {
-              load: async () => "",
-              render: async () => {},
-              unload: async () => {},
-              getPage: async () => null,
-              getDimension: async () => ({ width: 0, height: 0 }),
-              getScale: async () => 1,
-              getPageCount: async () => 0,
-            },
-            href: "",
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (!this.book) {
+      await this.parse();
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
+    if (this.isStartFromEven === "yes" && this.readerMode === "double") {
+      this.chapterDocList = [
+        {
+          label: "",
+          text: {
+            load: async () => "",
+            render: async () => {},
+            unload: async () => {},
+            getPage: async () => null,
+            getDimension: async () => ({ width: 0, height: 0 }),
+            getScale: async () => 1,
+            getPageCount: async () => 0,
           },
-          ...this.chapterDocList,
-        ];
+          href: "",
+        },
+        ...this.chapterDocList,
+      ];
+    }
+    if (this.readerMode === "single" && Math.abs(this.scale) > 1.4) {
+      this.scale = 1.4;
+    }
+    if (
+      document.body.clientWidth * Math.abs(this.scale) -
+        document.body.clientWidth * 0.4 >
+        document.body.clientWidth &&
+      this.readerMode !== "double"
+    ) {
+      createIframe(element, this.isAllowScript, this.scale);
+    } else {
+      createIframe(element, this.isAllowScript);
+    }
+    let viewport: any = null;
+    let templateIndex: number = 0;
+    // 分层采样策略：只抽样少量页面作为初始模板尺寸，避免逐页读取全书尺寸
+    let maxFrequencyItem = await this.getTemplateChapterDoc();
+    viewport = maxFrequencyItem.dimension;
+    templateIndex = maxFrequencyItem.index;
+    this.templateChapterDocIndex = templateIndex;
+    let doc: any = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    await createPDFContainer(
+      doc.body || (doc.documentElement as HTMLElement),
+      this.chapterDocList,
+      viewport,
+      this.readerMode,
+      this.pdfCrop
+    );
+    // 滚动模式下容器高度占位由模板页比例决定，这里先同步外层 iframe 高度，
+    // 后续每页渲染时会按真实宽高比修正容器高度并重新同步
+    if (this.readerMode === "scroll") {
+      let iframe = this.getIframe();
+      if (iframe) {
+        iframe.height = doc.body.scrollHeight + 300 + "px";
       }
-      if (this.readerMode === "single" && Math.abs(this.scale) > 1.4) {
-        this.scale = 1.4;
-      }
-      if (
-        document.body.clientWidth * Math.abs(this.scale) -
-          document.body.clientWidth * 0.4 >
-          document.body.clientWidth &&
-        this.readerMode !== "double"
-      ) {
-        createIframe(element, this.isAllowScript, this.scale);
-      } else {
-        createIframe(element, this.isAllowScript);
-      }
-      let viewport: any = null;
-      let templateIndex: number = 0;
-      // 分层采样策略：只抽样少量页面作为初始模板尺寸，避免逐页读取全书尺寸
-      let maxFrequencyItem = await this.getTemplateChapterDoc();
-      viewport = maxFrequencyItem.dimension;
-      templateIndex = maxFrequencyItem.index;
-      this.templateChapterDocIndex = templateIndex;
-      let doc: any = this.getDocument();
-      if (!doc) return;
-      await createPDFContainer(
-        doc.body || (doc.documentElement as HTMLElement),
-        this.chapterDocList,
-        viewport,
-        this.readerMode,
-        this.pdfCrop
-      );
-      // 滚动模式下容器高度占位由模板页比例决定，这里先同步外层 iframe 高度，
-      // 后续每页渲染时会按真实宽高比修正容器高度并重新同步
-      if (this.readerMode === "scroll") {
-        let iframe = this.getIframe();
-        if (iframe) {
-          iframe.height = doc.body.scrollHeight + 300 + "px";
+    }
+    let scrollTimeout: any = null;
+    if (this.readerMode === "scroll") {
+      this.element.addEventListener("scroll", (e) => {
+        if (scrollTimeout) {
+          clearTimeout(scrollTimeout);
         }
-      }
-      let scrollTimeout: any = null;
-      if (this.readerMode === "scroll") {
-        this.element.addEventListener("scroll", (e) => {
-          if (scrollTimeout) {
-            clearTimeout(scrollTimeout);
-          }
-          scrollTimeout = setTimeout(async () => {
-            await this.handlePDFScrollEvent(doc);
-            await this.record();
-          }, 100); // Debounce selection events
-        });
-      } else {
-        doc.addEventListener("scroll", (e) => {
-          if (scrollTimeout) {
-            clearTimeout(scrollTimeout);
-          }
-          scrollTimeout = setTimeout(async () => {
-            await this.handlePDFScrollEvent(doc);
-            await this.record();
-          }, 200); // Debounce selection events
-        });
-      }
+        scrollTimeout = setTimeout(async () => {
+          await this.handlePDFScrollEvent(doc);
+          await this.record();
+        }, 100); // Debounce selection events
+      });
+    } else {
+      doc.addEventListener("scroll", (e) => {
+        if (scrollTimeout) {
+          clearTimeout(scrollTimeout);
+        }
+        scrollTimeout = setTimeout(async () => {
+          await this.handlePDFScrollEvent(doc);
+          await this.record();
+        }, 200); // Debounce selection events
+      });
+    }
 
-      handlePDFLayout(element, this.readerMode, doc);
-      this.trigger("chapter-pages");
-      resolve();
-    });
+    handlePDFLayout(element, this.readerMode, doc);
+    this.trigger("chapter-pages");
   }
   async getTemplateChapterDoc() {
     const totalPages = this.chapterDocList.length;

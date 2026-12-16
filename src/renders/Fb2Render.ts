@@ -9,22 +9,21 @@ class Fb2Render extends GeneralRender {
     super({ ...config, format: "FB2" });
     this.fb2Buffer = fb2Buffer;
   }
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        await this.parse();
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
-      createIframe(element, this.isAllowScript);
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (!this.book) {
+      await this.parse();
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
+    createIframe(element, this.isAllowScript);
 
-      let doc = this.getDocument();
-      if (!doc) return;
-      handleLayout(element, this.readerMode, doc);
-      resolve();
-    });
+    let doc = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    handleLayout(element, this.readerMode, doc);
   }
   async parse() {
     try {
