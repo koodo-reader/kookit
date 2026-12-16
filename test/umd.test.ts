@@ -196,6 +196,20 @@ test("段落分隔符 U+2029、CRLF 与尾部补零归一", () => {
   assert.equal(parsed.chapters[0].text, "第一段\n第二段\n第三段\n\n");
 });
 
+test("CRLF 正文按原始字节偏移切章后再归一化", () => {
+  const text = "第一章 起源\r\n第一章正文\r\n第二章 发展\r\n第二章正文";
+  const parsed = parseUmd(
+    buildTextFixture({
+      text,
+      chapterTitles: ["第一章 起源", "第二章 发展"],
+      chapterOffsets: [0, text.indexOf("第二章 发展") * 2],
+    })
+  );
+  assert.equal(parsed.chapters.length, 2);
+  assert.equal(parsed.chapters[0].text, "第一章 起源\n第一章正文\n");
+  assert.equal(parsed.chapters[1].text, "第二章 发展\n第二章正文");
+});
+
 test("段首私用区缩进（U+E5E5）还原为全角空格", () => {
   const raw = "\uE5E5\uE5E5第一段\n\uE5E5\uE5E5第二段";
   const parsed = parseUmd(

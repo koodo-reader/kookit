@@ -613,7 +613,7 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
   if (contentLength > 0 && contentLength > joined.length && pieces.length) {
     warnings.push("UMD 正文长度小于声明长度，文件可能不完整");
   }
-  const text = normalizeText(decodeUtf16(joined.subarray(0, usedLength)));
+  const rawText = decodeUtf16(joined.subarray(0, usedLength));
 
   // ---- 章节标题与偏移 ----
   const titles = readTitleTable(lookupData(pointers.get(FUNC.CHAPTER_TITLES)));
@@ -626,7 +626,7 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
       warnedOddOffset = true;
       warnings.push("UMD 章节偏移未按 UTF-16 对齐，已自动修正");
     }
-    const start = Math.min(Math.floor(byteOffset / 2), text.length);
+    const start = Math.min(Math.floor(byteOffset / 2), rawText.length);
     lastStart = Math.max(start, lastStart);
     charStarts.push(lastStart);
   }
@@ -641,18 +641,21 @@ export const parseUmd = (input: ArrayBuffer | Uint8Array): UmdParsed => {
       warnings.push("UMD 章节数量超过上限，已截断");
     }
     for (let index = 0; index < count; index++) {
-      const start = charStarts[index] ?? text.length;
-      const end = charStarts[index + 1] ?? text.length;
+      const start = charStarts[index] ?? rawText.length;
+      const end = charStarts[index + 1] ?? rawText.length;
       chapters.push({
         title: titles[index] ?? "",
-        text: text.slice(start, Math.max(start, end)),
+        text: normalizeText(rawText.slice(start, Math.max(start, end))),
       });
     }
-  } else if (text.length) {
-    if (titles.length > 1) {
-      warnings.push("缺少章节偏移表，已合并为单章");
+  } else {
+    const text = normalizeText(rawText);
+    if (text.length) {
+      if (titles.length > 1) {
+        warnings.push("缺少章节偏移表，已合并为单章");
+      }
+      chapters.push({ title: titles[0] || "", text });
     }
-    chapters.push({ title: titles[0] || "", text });
   }
 
   // ---- 图片 ----
