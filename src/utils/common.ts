@@ -5,6 +5,20 @@ declare var window: any;
 // 翻页滑动动画固定时长（毫秒），宿主端的翻页节流也使用该时长
 export const PAGE_TURN_DURATION = 200;
 
+// 读取 Blob 文本：把 FileReader 的异步错误接到 Promise 上，避免 onerror 时调用方永远等待
+export const readBlobAsText = (
+  blob: Blob,
+  encoding: string = "UTF-8"
+): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (evt) => resolve(String(evt.target?.result ?? ""));
+    reader.onerror = () =>
+      reject(reader.error || new Error("Failed to read file"));
+    reader.onabort = () => reject(new Error("Aborted reading file"));
+    reader.readAsText(blob, encoding);
+  });
+
 export const getSectionGap = (dimension: number): number => {
   const pageGap = parseInt(String(window.pageGap ?? ""));
   let section = isNaN(pageGap)
