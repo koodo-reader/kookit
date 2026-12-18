@@ -57,3 +57,22 @@ test("标题行仍能被识别", () => {
   assert.ok(isTitle(makeTitle(1), ""));
   assert.ok(!isTitle(makeBody(1, 1), ""));
 });
+
+test("作者有话说不会被识别为章节标题", () => {
+  const noteLines = [
+    "作者有话说：今天请假一天",
+    "作者有话说：",
+    "作者的话",
+    "作者有話說：明天加更",
+    "作者的話",
+  ];
+  for (const line of noteLines) {
+    assert.ok(!isTitle(line, ""), `不应识别为标题: ${line}`);
+  }
+  const html = txtToHtml(
+    "第1章 开始\n正文内容\n作者有话说：今天请假一天\n明天恢复更新\n",
+    ""
+  );
+  assert.equal((html.match(/<h1>/g) || []).length, 1);
+  assert.ok(html.includes("<p>作者有话说：今天请假一天</p>"));
+});
