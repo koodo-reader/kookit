@@ -19,6 +19,8 @@ let containChars = [];
 let startWithChars = [
   "CHAPTER",
   "Chapter",
+  "EPISODE",
+  "Episode",
   "序章",
   "前言",
   "声明",
@@ -39,7 +41,6 @@ let startWithChars = [
   "引言",
   "导言",
   "入话",
-  "作者的话",
   "写在前面",
   "重要声明",
   "免责声明",
@@ -51,7 +52,6 @@ let startWithChars = [
   "完结感言",
   "完结篇",
   "写在后面的话",
-  "作者有话说",
   "感言",
   "番外",
   "番外篇",
@@ -72,7 +72,6 @@ let startWithChars = [
   "卷首語",
   "導言",
   "入話",
-  "作者的話",
   "寫在前面",
   "重要聲明",
   "免責聲明",
@@ -84,7 +83,6 @@ let startWithChars = [
   "完結感言",
   "完結篇",
   "寫在後面的話",
-  "作者有話說",
   "外傳",
   "特別篇",
   "特別篇目",
@@ -262,7 +260,7 @@ export const txtToHtml = (
           )}</p>`;
         }
         lastTitleIndex = htmlParts.length;
-        htmlParts.push(`<h1>${cleanedItem}</h1>`); // Push to array
+        htmlParts.push(`<h1>${item}</h1>`); // Push to array
         hasContentSinceTitle = false;
       } else {
         if (item.trim() === "") {

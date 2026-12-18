@@ -44,6 +44,7 @@ import {
   showNoteHighlightBatch,
   applyWordDefinitions,
   clearWordDefinitions,
+  getNoteTooltipContent,
 } from "../utils/noteUtil";
 import { addPageAnimation } from "../utils/animationUtil";
 import rangy from "rangy/lib/rangy-core.js";
@@ -1365,6 +1366,7 @@ class GeneralRender extends EventEmitter {
     EPUB: 4.5,
     MOBI: 4.5,
     FB2: 5,
+    UMD: 1.5,
     CHM: 4.5,
     PDFTEXT: 0.5,
   };
@@ -1473,7 +1475,8 @@ class GeneralRender extends EventEmitter {
   async getChapterPageMap(): Promise<Record<string, number>> {
     if (this.chapterPageMapCache) return this.chapterPageMapCache;
     // 分页格式每一页都是独立的章节文件，直接使用 getPages() 的结果
-    if (isPaginatedFormat(this.format)) return {};
+    // （固定版式的 EPUB/MOBI/UMD 通过 ComicRender 把 isPaginated 置为 true）
+    if (this.isPaginated) return {};
     if (!this.chapterPageMapPromise) {
       this.chapterPageMapPromise = this.computeChapterPageMap().then(
         (pageMap) => {
@@ -1636,7 +1639,7 @@ class GeneralRender extends EventEmitter {
       colorCode: item.color,
       noteKey: item.key,
       isNote: item.notes !== "",
-      noteContent: item.notes || "",
+      noteContent: getNoteTooltipContent(item),
     }));
 
     try {
@@ -1692,7 +1695,7 @@ class GeneralRender extends EventEmitter {
       iframe,
       item.notes !== "",
       this.isMobile === "yes",
-      item.notes || ""
+      getNoteTooltipContent(item)
     );
   }
 
@@ -2086,8 +2089,13 @@ class GeneralRender extends EventEmitter {
         }
         node = candidate;
       } else if (content.trim() && content.trim().length <= 3000) {
-        node = document.createElement("div");
-        node.innerHTML = content;
+        // `content` is book text collected with textContent, so entities have
+        // already been decoded. Parse it in an inert document instead of a
+        // main-document element: DOMParser documents have no browsing context,
+        // so scripts and inline event handlers cannot run there. This keeps
+        // legitimate footnote markup (links, emphasis, classes) intact; the
+        // caller still sanitizes the returned HTML before rendering it.
+        node = new DOMParser().parseFromString(content, "text/html").body;
       }
     }
     let htmlContent = node.innerHTML;

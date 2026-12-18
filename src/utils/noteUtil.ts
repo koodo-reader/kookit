@@ -6,6 +6,10 @@ declare var window: any;
 
 const TOOLTIP_ID = "kookit-note-tooltip";
 
+// Markdown/HTML 笔记内容不适合直接作为悬停提示展示，其余类型仍展示内容
+export const getNoteTooltipContent = (note: any): string =>
+  note?.type === "markdown" || note?.type === "html" ? "" : note?.notes || "";
+
 type TooltipAnchorRect = {
   left: number;
   top: number;

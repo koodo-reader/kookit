@@ -15,21 +15,20 @@ class TxtRender extends GeneralRender {
     this.charset = config.charset;
     this.parserRegex = config.parserRegex;
   }
-  renderTo(element: HTMLElement, bookLocation?: any): Promise<void> {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        await this.parse(bookLocation);
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
-      createIframe(element, this.isAllowScript);
-      let doc = this.getDocument();
-      if (!doc) return;
-      handleLayout(element, this.readerMode, doc);
-      resolve();
-    });
+  async renderTo(element: HTMLElement, bookLocation?: any): Promise<void> {
+    this.element = element;
+    if (!this.book) {
+      await this.parse(bookLocation);
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
+    createIframe(element, this.isAllowScript);
+    let doc = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    handleLayout(element, this.readerMode, doc);
   }
   async parse(bookLocation?: any) {
     try {
