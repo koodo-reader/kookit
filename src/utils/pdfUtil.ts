@@ -74,7 +74,13 @@ export const createPDFContainer = async (
     } else if (readerMode === "double") {
       // Set aspect ratio based on PDF page dimensions
       const aspectRatio = viewport?.width / viewport?.height || 0.75; // Default to 3:4 if viewport unknown
-      iframeContainer.style.paddingTop = `${(1 / aspectRatio) * 100}%`;
+      // 容器高度不能超过分列高度：WebKit（iOS）在子元素高于列高时会把它拆成
+      // 多列片段，后续页面会从溢出剩余高度之后开始，表现为翻页逐渐下移
+      const gap = getSectionGap(element.clientWidth);
+      const columnWidth = (element.clientWidth - gap) / 2;
+      const aspectHeight = columnWidth / aspectRatio;
+      iframeContainer.style.paddingTop =
+        Math.min(aspectHeight, element.clientHeight) + "px";
     } else if (readerMode === "scroll") {
       // 先按模板页比例统一占位高度，避免初始化时逐页读取所有页面的尺寸，
       // 每页的真实宽高比在渲染该页时由 updatePDFContainerHeight 修正

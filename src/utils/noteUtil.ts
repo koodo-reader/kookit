@@ -6,6 +6,10 @@ declare var window: any;
 
 const TOOLTIP_ID = "kookit-note-tooltip";
 
+// Markdown/HTML 笔记内容不适合直接作为悬停提示展示，其余类型仍展示内容
+export const getNoteTooltipContent = (note: any): string =>
+  note?.type === "markdown" || note?.type === "html" ? "" : note?.notes || "";
+
 type TooltipAnchorRect = {
   left: number;
   top: number;
@@ -207,7 +211,7 @@ const resolveNoteRanges = (
     try {
       if (!range) {
         range = rangy.createRange(doc);
-        range.selectNodeContents(doc);
+        range.selectNodeContents(doc.body);
         range.collapse(true);
         prevStart = 0;
       }
@@ -234,7 +238,7 @@ const resolveNoteRanges = (
       );
       range = null;
       try {
-        selection.restoreCharacterRanges(doc, [item.range]);
+        selection.restoreCharacterRanges(doc.body, [item.range]);
         resolved[i] = {
           nativeRange: selection.getRangeAt(0).nativeRange.cloneRange(),
           colorCode: item.colorCode,
@@ -359,7 +363,7 @@ export const showNoteHighlight = (
   // node), and the tooltip uses class "kookit-note-tooltip" (not counted).
 
   let selection = rangy.getSelection(iframe);
-  selection.restoreCharacterRanges(doc, temp);
+  selection.restoreCharacterRanges(doc.body, temp);
   let newRange = selection.getRangeAt(0);
   highlightRange(
     newRange,

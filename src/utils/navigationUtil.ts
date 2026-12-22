@@ -710,6 +710,18 @@ export const handleScrollPosition = async (
   let top = 0;
   let targetNode: any = doc.body;
   const vertical = isVerticalLayout() && readerMode !== "scroll";
+  // 滚动模式下没有可见块（如整章只有一个超长段落）时会记录 page，
+  // 按 progressInfo / goToPage 相同的页步长恢复滚动位置
+  if (readerMode === "scroll" && page) {
+    const pageNumber = parseInt(page);
+    if (!isNaN(pageNumber)) {
+      element.scrollTo(
+        0,
+        Math.max(0, pageNumber - 1) * (element.clientHeight - 50)
+      );
+      return;
+    }
+  }
   if (page && readerMode !== "scroll") {
     if (vertical) {
       let gap = getSectionGap(element.clientHeight);

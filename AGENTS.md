@@ -4,6 +4,8 @@
 yarn dev          # 开发模式，Rollup 监听文件变化
 yarn build        # 生产构建（同时输出桌面版和移动版）
 yarn clean        # 清理 build/dist/docs 目录
+yarn test:umd     # UMD 解析器单测（esbuild 打包 + node --test）
+yarn samples:umd  # 生成 UMD 样张到 test/fixtures/umd/（comic.umd / text.umd，已 gitignore）
 ```
 
 **构建输出目标**（在 `rollup.config.js` 中硬编码为本地路径）：
@@ -12,7 +14,8 @@ yarn clean        # 清理 build/dist/docs 目录
 - 移动版 UMD → `D:\Project\koodo-reader-expo\assets\lib\kookit.min.txt`
 - 移动版 ES 模块 → `D:\Project\koodo-reader-expo\assets\lib\kookit-mobile.min.js`
 
-无测试框架，无 CI/CD。
+无 CI/CD；单测用 `node:test`，脚本见 `package.json` 的 `test:*`（`test:umd` 会先用 esbuild 打包）。
+UMD 样张是二进制产物，不入库：`test/make-umd-samples.ts` 是唯一来源，需要时跑 `yarn samples:umd` 重新生成。
 
 ## 重要规则
 
@@ -27,7 +30,7 @@ yarn clean        # 清理 build/dist/docs 目录
 ```
 GeneralRender (src/renders/GeneralRender.ts)  ← 1400+ 行基类
     ├── EpubRender / MobiRender / HtmlRender / Fb2Render
-    ├── TxtRender / MdRender / DocxRender
+    ├── TxtRender / MdRender / UmdRender / DocxRender
     ├── PdfRender / PdfTextRender
     ├── ComicRender
     └── CacheRender
@@ -43,7 +46,7 @@ GeneralRender (src/renders/GeneralRender.ts)  ← 1400+ 行基类
 
 ### PDF/漫画页面结构（关键）
 
-PDF 与漫画（CBZ/CBT/CBR/CB7）共用同一套多 iframe 分页结构：`outerDoc`（外层 WebView 文档）的 `body` 设置了 `column-width`，每列对应一个页面。漫画的 DOM/事件 id 也沿用 `pdf-container-N` / `pdf-iframe-N` 前缀以复用 pdfUtil 中的工具函数：
+PDF 与漫画（CBZ/CBT/CBR/CB7）共用同一套多 iframe 分页结构：`outerDoc`（外层 WebView 文档）的 `body` 设置了 `column-width`，每列对应一个页面。漫画的 DOM/事件 id 也沿用 `pdf-container-N` / `pdf-iframe-N` 前缀以复用 pdfUtil 中的工具函数。图片/漫画型 UMD 导入时把 `layout` 写成 `pre-paginated`，阅读时由 `FixedLayoutRender` 加入同一结构（一图一页）；文字 UMD 走可重排管线。
 
 ```
 outerDoc.body (CSS columns, overflow-x: hidden)
@@ -91,4 +94,6 @@ outerDoc.body (CSS columns, overflow-x: hidden)
 | `src/utils/noteUtil.ts`       | 高亮笔记的渲染与清除                       |
 | `src/utils/animationUtil.ts`  | 仿真翻书（mimical）动画                    |
 | `src/libs/cfi.ts`             | EPUB CFI 解析与生成                        |
+| `src/libs/umd/parser.ts`      | UMD 二进制解析（块结构、zlib 正文、图片）    |
+| `src/libs/umd/book.ts`        | UMD → book/sections/toc/封面适配            |
 | `src/libs/zh-convert.ts`      | 中文繁简转换（120KB+，勿随意修改）         |

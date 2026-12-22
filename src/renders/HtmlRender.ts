@@ -5,53 +5,44 @@ import GeneralParser from "../utils/generalParser";
 import { mimetype } from "../utils/mimetype";
 import mhtml2html from "mhtml2html";
 import { getCache } from "../libs/cache.js";
+import { readBlobAsText } from "../utils/common";
 class HtmlRender extends GeneralRender {
   htmlBuffer: ArrayBuffer;
   constructor(htmlBuffer: ArrayBuffer, config: any) {
     super(config);
     this.htmlBuffer = htmlBuffer;
   }
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        await this.parse();
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (!this.book) {
+      await this.parse();
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
 
-      createIframe(element, this.isAllowScript);
-      let doc = this.getDocument();
-      if (!doc) return;
-      handleLayout(element, this.readerMode, doc);
-      resolve();
-    });
+    createIframe(element, this.isAllowScript);
+    let doc = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    handleLayout(element, this.readerMode, doc);
   }
   async parse() {
-    return new Promise<void>((resolve, reject) => {
-      try {
-        var blob = new Blob([this.htmlBuffer], {
-          type: mimetype[this.format.toLocaleLowerCase()],
-        });
-        var reader = new FileReader();
-        reader.onload = async (evt) => {
-          let html = evt.target?.result as any;
-          if (this.format === "MHTML") {
-            html =
-              mhtml2html.convert(html).window.document.documentElement
-                .innerHTML;
-          }
-
-          this.book = makeHtmlBook(html, false);
-          resolve();
-        };
-        reader.readAsText(blob, "UTF-8");
-      } catch (error) {
-        console.error(error);
-        reject(error);
+    try {
+      const blob = new Blob([this.htmlBuffer], {
+        type: mimetype[this.format.toLocaleLowerCase()],
+      });
+      let html = await readBlobAsText(blob);
+      if (this.format === "MHTML") {
+        html =
+          mhtml2html.convert(html).window.document.documentElement.innerHTML;
       }
-    });
+      this.book = makeHtmlBook(html, false);
+    } catch (error) {
+      console.error(error);
+      throw error;
+    }
   }
   async preCache() {
     if (!this.book) {

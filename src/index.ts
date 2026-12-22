@@ -10,6 +10,7 @@ import XpsRender from "./renders/XpsRender";
 import OfdRender from "./renders/OfdRender";
 import DjvuRender from "./renders/DjvuRender";
 import Fb2Render from "./renders/Fb2Render";
+import UmdRender from "./renders/UmdRender";
 import ChmRender from "./renders/ChmRender";
 import CacheRender from "./renders/CacheRender";
 import DocxRender from "./renders/DocxRender";
@@ -33,6 +34,7 @@ export {
   OfdRender,
   DjvuRender,
   Fb2Render,
+  UmdRender,
   ChmRender,
   DocxRender,
   DocRender,

@@ -10,21 +10,20 @@ class DocRender extends GeneralRender {
     super({ ...config, format: "DOC" });
     this.docBuffer = docBuffer;
   }
-  renderTo(element: HTMLElement) {
-    return new Promise<void>(async (resolve, reject) => {
-      this.element = element;
-      if (!this.book) {
-        await this.parse();
-      }
-      let parser = new GeneralParser(this.book);
-      this.chapterList = await parser.getChapter(this.book.toc);
-      this.chapterDocList = await parser.getChapterDoc();
-      createIframe(element, this.isAllowScript);
-      let doc = this.getDocument();
-      if (!doc) return;
-      handleLayout(element, this.readerMode, doc);
-      resolve();
-    });
+  async renderTo(element: HTMLElement) {
+    this.element = element;
+    if (!this.book) {
+      await this.parse();
+    }
+    let parser = new GeneralParser(this.book);
+    this.chapterList = await parser.getChapter(this.book.toc);
+    this.chapterDocList = await parser.getChapterDoc();
+    createIframe(element, this.isAllowScript);
+    let doc = this.getDocument();
+    if (!doc) {
+      throw new Error("Document unavailable");
+    }
+    handleLayout(element, this.readerMode, doc);
   }
   async parse() {
     // .doc 为二进制格式，解析是同步的耗时操作，先让出一帧再解析，

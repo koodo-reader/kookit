@@ -99,9 +99,18 @@ class StyleHelper {
       cssRules.push("body,html{writing-mode: horizontal-tb !important;}");
     }
 
+    // 脚注引用及其行内包裹元素（如 <span class="en-ref">）保留书籍自身的
+    // 相对字号与上标样式，不套用阅读器的全局强制样式。
+    const noterefSelector =
+      '[epub\\:type~="noteref"], [epub\\:type~="doc-noteref"], [role~="noteref"], [role~="doc-noteref"]';
+    const notRef = `:not(${noterefSelector})`;
+    const notRefHost = `${notRef}:not(:has(${noterefSelector}))`;
+
     // Content elements with custom styles
     cssRules.push(
-      `a, article, cite, div, li, p:not(.hide), span:not(.kookit-note):not(.kookit-note-icon):not(.kookit-highlight-text):not(.kookit-note-tooltip):not(.kookit-word-def):not(.kookit-word-tooltip):not(.kookit-text-rule-replace):not(.kookit-text-rule-delete):not([class*="hljs"]), pre, dt, dd, table, bold, font, blockquote{${this.getCustomCss(ConfigService)}}`
+      `a${notRef}, article, div, li, p:not(.hide), pre, dt, dd, table, blockquote, ` +
+        `span:not(.kookit-note):not(.kookit-note-icon):not(.kookit-highlight-text):not(.kookit-note-tooltip):not(.kookit-word-def):not(.kookit-word-tooltip):not(.kookit-text-rule-replace):not(.kookit-text-rule-delete):not([class*="hljs"])${notRefHost}, ` +
+        `cite${notRefHost}, bold${notRefHost}, font${notRefHost}{${this.getCustomCss(ConfigService)}}`
     );
 
     // Title elements with custom styles
@@ -109,7 +118,7 @@ class StyleHelper {
       `h1:not(.hide), h2, h3, h4, h5, h6, title{${this.getCustomCss(ConfigService, true)}}`
     );
     cssRules.push(
-      `h1:not(.hide), h2, h3, h4, h5, h6, title{margin-left: 0px !important; margin-right: 0px !important; }}`
+      `h1:not(.hide), h2, h3, h4, h5, h6, title{margin-left: 0px !important; margin-right: 0px !important; }`
     );
 
     // Code formatting — allow wrapping and column fragmentation
