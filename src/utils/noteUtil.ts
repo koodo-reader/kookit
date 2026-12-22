@@ -211,7 +211,7 @@ const resolveNoteRanges = (
     try {
       if (!range) {
         range = rangy.createRange(doc);
-        range.selectNodeContents(doc);
+        range.selectNodeContents(doc.body);
         range.collapse(true);
         prevStart = 0;
       }
@@ -238,7 +238,7 @@ const resolveNoteRanges = (
       );
       range = null;
       try {
-        selection.restoreCharacterRanges(doc, [item.range]);
+        selection.restoreCharacterRanges(doc.body, [item.range]);
         resolved[i] = {
           nativeRange: selection.getRangeAt(0).nativeRange.cloneRange(),
           colorCode: item.colorCode,
@@ -363,7 +363,7 @@ export const showNoteHighlight = (
   // node), and the tooltip uses class "kookit-note-tooltip" (not counted).
 
   let selection = rangy.getSelection(iframe);
-  selection.restoreCharacterRanges(doc, temp);
+  selection.restoreCharacterRanges(doc.body, temp);
   let newRange = selection.getRangeAt(0);
   highlightRange(
     newRange,
